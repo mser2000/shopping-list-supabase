@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>쇼핑 리스트</title>
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Fonts 권장 preconnect (공식 문서 기준) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ── 디자인 토큰 ── */
+    :root {
+      --bg: #f5f3ef;
+      --surface: #ffffff;
+      --surface-2: #f9f7f4;
+      --border: #e8e4dc;
+      --accent: #5c7a3e;
+      --accent-light: #eef4e7;
+      --danger: #c0392b;
+      --danger-light: #fdf0ee;
+      --text: #1a1a1a;
+      --text-muted: #888;
+      --checked-text: #b0a898;
+      --radius: 14px;
+      --shadow: 0 2px 12px rgba(0,0,0,0.07);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 48px 16px 80px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .header {
+      padding: 28px 28px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header h1 {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.3px;
+    }
+
+    .header .stats {
+      margin-top: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .stats-count {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .input-area {
+      display: flex;
+      gap: 8px;
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .input-area input {
+      flex: 1;
+      padding: 11px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-size: 15px;
+      font-family: inherit;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .input-area input:focus { border-color: var(--accent); }
+    .input-area input::placeholder { color: #c0bbb3; }
+
+    .btn-add {
+      padding: 11px 18px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      flex-shrink: 0;
+    }
+
+    .btn-add:hover { background: #4a6632; }
+    .btn-add:active { transform: scale(0.95); }
+    .btn-add:disabled { background: #aaa; cursor: not-allowed; }
+
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .filter-bar::-webkit-scrollbar { display: none; }
+
+    .filter-btn {
+      padding: 5px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 99px;
+      font-size: 13px;
+      font-family: inherit;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .filter-btn.active {
+      background: var(--accent-light);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .list {
+      list-style: none;
+      padding: 8px 0;
+      min-height: 60px;
+    }
+
+    .empty-msg {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 20px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.15s;
+      animation: slideIn 0.2s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .item:last-child { border-bottom: none; }
+    .item:hover { background: var(--surface-2); }
+
+    .checkbox {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+      color: transparent;
+      font-size: 13px;
+      user-select: none;
+    }
+
+    .item.checked .checkbox {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .item-label {
+      flex: 1;
+      font-size: 15px;
+      color: var(--text);
+      line-height: 1.4;
+      cursor: pointer;
+      word-break: break-all;
+      transition: color 0.15s;
+    }
+
+    .item.checked .item-label {
+      text-decoration: line-through;
+      color: var(--checked-text);
+    }
+
+    .item-qty {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      flex-shrink: 0;
+    }
+
+    .btn-del {
+      width: 28px;
+      height: 28px;
+      border: none;
+      background: transparent;
+      color: #ccc;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      border-radius: 6px;
+      transition: all 0.15s;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-del:hover {
+      background: var(--danger-light);
+      color: var(--danger);
+    }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .footer-info { font-size: 12px; color: var(--text-muted); }
+    .footer-info.connected { color: var(--accent); }
+    .footer-info.error     { color: var(--danger); }
+
+    .btn-clear {
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--danger);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background 0.15s;
+    }
+
+    .btn-clear:hover { background: var(--danger-light); }
+
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.35);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-bg.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 28px 24px 20px;
+      width: 300px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+      animation: popIn 0.18s ease;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+
+    .modal h3 { font-size: 16px; margin-bottom: 16px; color: var(--text); }
+
+    .modal label {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .modal input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 15px;
+      font-family: inherit;
+      outline: none;
+      margin-bottom: 16px;
+    }
+
+    .modal input[type="number"]:focus { border-color: var(--accent); }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .modal-actions button {
+      padding: 9px 18px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-cancel { background: var(--border); color: var(--text-muted); }
+    .btn-cancel:hover { background: #ddd; }
+    .btn-confirm { background: var(--accent); color: #fff; }
+    .btn-confirm:hover { background: #4a6632; }
+    .btn-confirm:disabled { background: #aaa; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+
+  <div class="header">
+    <h1>🛒 쇼핑 리스트</h1>
+    <p class="stats">
+      총 <span class="stats-count" id="totalCount">0</span>개 ·
+      완료 <span class="stats-count" id="doneCount">0</span>개
+    </p>
+  </div>
+
+  <div class="input-area">
+    <input id="itemInput" type="text" placeholder="아이템 입력 후 Enter 또는 +" maxlength="60" />
+    <button class="btn-add" id="btnAdd" title="추가">＋</button>
+  </div>
+
+  <div class="filter-bar" id="filterBar">
+    <button class="filter-btn active" data-filter="all">전체</button>
+    <button class="filter-btn" data-filter="todo">미완료</button>
+    <button class="filter-btn" data-filter="done">완료</button>
+  </div>
+
+  <ul class="list" id="itemList">
+    <li class="empty-msg" id="emptyMsg">연결 중...</li>
+  </ul>
+
+  <div class="footer">
+    <span class="footer-info" id="footerInfo">Supabase 연결 중...</span>
+    <button class="btn-clear" id="btnClearDone">완료 항목 삭제</button>
+  </div>
+
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h3>수량 입력 <span style="color:var(--accent)" id="modalItemName"></span></h3>
+    <label for="qtyInput">수량 (선택 사항)</label>
+    <input id="qtyInput" type="number" min="1" max="999" placeholder="1" />
+    <div class="modal-actions">
+      <button class="btn-cancel" id="btnModalCancel">취소</button>
+      <button class="btn-confirm" id="btnModalConfirm">추가</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* ── Supabase 초기화 ── */
+  const SUPABASE_URL = 'https://sqltuqswdocfxifuopza.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_1ktvhput-9o55KGtjEEnHw_GVEkFYBc';
+  const { createClient } = supabase;
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let items = [];
+  let filter = 'all';
+  let pendingName = '';
+
+  const setStatus = (msg, type = '') => {
+    const el = document.getElementById('footerInfo');
+    el.textContent = msg;
+    el.className = 'footer-info' + (type ? ` ${type}` : '');
+  };
+
+  const render = () => {
+    const list = document.getElementById('itemList');
+    const emptyMsg = document.getElementById('emptyMsg');
+
+    const visible = items.filter(it => {
+      if (filter === 'todo') return !it.checked;
+      if (filter === 'done') return it.checked;
+      return true;
+    });
+
+    document.getElementById('totalCount').textContent = items.length;
+    document.getElementById('doneCount').textContent = items.filter(i => i.checked).length;
+
+    [...list.querySelectorAll('.item')].forEach(el => el.remove());
+
+    if (visible.length === 0) {
+      emptyMsg.style.display = 'block';
+      emptyMsg.textContent = filter === 'done' ? '완료된 항목이 없어요' :
+                             filter === 'todo' ? '미완료 항목이 없어요 🎉' :
+                             '아이템을 추가해 보세요 🍎';
+      return;
+    }
+
+    emptyMsg.style.display = 'none';
+
+    visible.forEach(it => {
+      const li = document.createElement('li');
+      li.className = 'item' + (it.checked ? ' checked' : '');
+      li.dataset.id = it.id;
+
+      const checkbox = document.createElement('div');
+      checkbox.className = 'checkbox';
+      checkbox.textContent = it.checked ? '✓' : '';
+
+      const label = document.createElement('span');
+      label.className = 'item-label';
+      label.textContent = it.name;
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-del';
+      delBtn.title = '삭제';
+      delBtn.textContent = '✕';
+
+      li.appendChild(checkbox);
+      li.appendChild(label);
+
+      if (it.qty > 1) {
+        const qty = document.createElement('span');
+        qty.className = 'item-qty';
+        qty.textContent = `×${it.qty}`;
+        li.appendChild(qty);
+      }
+
+      li.appendChild(delBtn);
+
+      const toggle = async () => {
+        const { error } = await db
+          .from('shopping_items')
+          .update({ checked: !it.checked })
+          .eq('id', it.id);
+        if (error) { setStatus('저장 실패 ⚠️', 'error'); return; }
+        it.checked = !it.checked;
+        render();
+      };
+      checkbox.addEventListener('click', toggle);
+      label.addEventListener('click', toggle);
+
+      delBtn.addEventListener('click', async () => {
+        const { error } = await db
+          .from('shopping_items')
+          .delete()
+          .eq('id', it.id);
+        if (error) { setStatus('삭제 실패 ⚠️', 'error'); return; }
+        items = items.filter(i => i.id !== it.id);
+        render();
+      });
+
+      list.appendChild(li);
+    });
+  };
+
+  const loadItems = async () => {
+    const { data, error } = await db
+      .from('shopping_items')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      setStatus('DB 연결 실패 ⚠️', 'error');
+      document.getElementById('emptyMsg').textContent = '데이터를 불러올 수 없어요';
+      return;
+    }
+
+    items = data;
+    setStatus('Supabase에 실시간 저장 ✓', 'connected');
+    render();
+  };
+
+  db.channel('shopping_items_changes')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, () => {
+      loadItems();
+    })
+    .subscribe();
+
+  const startAdd = () => {
+    const name = document.getElementById('itemInput').value.trim();
+    if (!name) return;
+    pendingName = name;
+    document.getElementById('modalItemName').textContent = `"${name}"`;
+    document.getElementById('qtyInput').value = '';
+    document.getElementById('modalBg').classList.add('open');
+    setTimeout(() => document.getElementById('qtyInput').focus(), 80);
+  };
+
+  const confirmAdd = async () => {
+    const qty = Math.max(1, parseInt(document.getElementById('qtyInput').value) || 1);
+    const confirmBtn = document.getElementById('btnModalConfirm');
+    confirmBtn.disabled = true;
+
+    const { data, error } = await db
+      .from('shopping_items')
+      .insert([{ name: pendingName, qty, checked: false }])
+      .select()
+      .single();
+
+    confirmBtn.disabled = false;
+
+    if (error) { setStatus('추가 실패 ⚠️', 'error'); return; }
+
+    items.push(data);
+    render();
+    document.getElementById('itemInput').value = '';
+    pendingName = '';
+    document.getElementById('modalBg').classList.remove('open');
+    document.getElementById('itemInput').focus();
+  };
+
+  const cancelAdd = () => {
+    pendingName = '';
+    document.getElementById('modalBg').classList.remove('open');
+    document.getElementById('itemInput').focus();
+  };
+
+  document.getElementById('btnAdd').addEventListener('click', startAdd);
+
+  document.getElementById('itemInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startAdd();
+  });
+
+  document.getElementById('btnModalConfirm').addEventListener('click', confirmAdd);
+  document.getElementById('btnModalCancel').addEventListener('click', cancelAdd);
+
+  document.getElementById('qtyInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') confirmAdd();
+    if (e.key === 'Escape') cancelAdd();
+  });
+
+  document.getElementById('modalBg').addEventListener('click', e => {
+    if (e.target === document.getElementById('modalBg')) cancelAdd();
+  });
+
+  document.getElementById('filterBar').addEventListener('click', e => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    filter = btn.dataset.filter;
+    render();
+  });
+
+  document.getElementById('btnClearDone').addEventListener('click', async () => {
+    const doneCount = items.filter(i => i.checked).length;
+    if (doneCount === 0) return;
+    if (!confirm(`완료된 ${doneCount}개 항목을 삭제할까요?`)) return;
+
+    const { error } = await db
+      .from('shopping_items')
+      .delete()
+      .eq('checked', true);
+
+    if (error) { setStatus('삭제 실패 ⚠️', 'error'); return; }
+
+    items = items.filter(i => !i.checked);
+    render();
+  });
+
+  loadItems();
+</script>
+
+</body>
+</html>
